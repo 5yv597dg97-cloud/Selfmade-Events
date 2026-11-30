@@ -306,6 +306,7 @@ async function main() {
       if (r.skipped.length) console.log(`Skipped (nothing in the next ${cfg.lookaheadHours}h): ${r.skipped.join(', ')}`);
       if (r.overBudget.length) console.log(`Left for a later run (budget used up): ${r.overBudget.join(', ')}`);
       for (const e of r.errors) console.log(`Error: ${e}`);
+      for (const b of r.bankers ?? []) console.log(`Banker ${b}`);
       return;
     }
 
