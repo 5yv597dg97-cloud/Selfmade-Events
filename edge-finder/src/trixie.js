@@ -98,12 +98,15 @@ export const bankerSportOf = (sportKey = '') =>
  * back 96% of weeks and roughly broke even. Other sports are untested, so their
  * legs must each be at least `bankerLegMinProb` likely.
  */
-export function findBankerTrixie(events, cfg, now = Date.now(), sport = 'football') {
+export function findBankerTrixie(events, cfg, now = Date.now(), sport = 'football', explain = null) {
   const { prefix, tested } = BANKER_SPORTS[sport];
+  const why = (reason) => { if (explain) explain.reason = reason; return null; };
   const minProb = tested ? 0 : cfg.bankerLegMinProb;
   const soon = events.filter((e) => e.sport_key?.startsWith(prefix)
     && Date.parse(e.commence_time) - now <= cfg.bankerWindowHours * 3600e3);
+  if (!soon.length) return why('no matches in the next few days');
   let best = null;
+  let mostLegs = 0;
   for (const book of cfg.books) {
     const prices = scan(soon, {
       ...cfg, books: [book], minProb: 0, minEdge: -1, minOdds: 1.01, maxOdds: 1000, onePerEvent: false,
@@ -112,12 +115,18 @@ export function findBankerTrixie(events, cfg, now = Date.now(), sport = 'footbal
     const fav = new Map();
     for (const l of prices) if (!fav.has(l.eventId) || l.fairProb > fav.get(l.eventId).fairProb) fav.set(l.eventId, l);
     const trio = [...fav.values()].filter((l) => l.fairProb >= minProb).sort((a, b) => b.fairProb - a.fairProb).slice(0, 3);
+    mostLegs = Math.max(mostLegs, trio.length);
     if (trio.length < 3) continue;
     const stats = trixieStats(trio);
     if (!best || stats.ev > best.ev) best = { book, trio, ...stats, prices };
   }
-  // Too poorly priced to bother with, whatever the sport.
-  if (!best || best.ev < cfg.bankerMinValue) return null;
+  if (!best) {
+    return why(mostLegs
+      ? `only ${mostLegs} favourite${mostLegs === 1 ? '' : 's'} ${minProb ? `${Math.round(minProb * 100)}%+ likely ` : ''}priced at your bookmakers (${soon.length} matches)`
+      : `${soon.length} matches, but none priced at your bookmakers with a sharp price to compare`);
+  }
+  // Untested sports only: skip one priced too far below fair. Football keeps its backtested rules.
+  if (!tested && best.ev < cfg.bankerMinValue) return why(`value ${(best.ev * 100).toFixed(1)}% is below the ${(cfg.bankerMinValue * 100).toFixed(0)}% floor`);
   // Every bookmaker's price on these legs, for shopping around.
   const others = cfg.books.filter((b) => b !== best.book).map((book) => {
     const p = scan(soon, { ...cfg, books: [book], minProb: 0, minEdge: -1, minOdds: 1.01, maxOdds: 1000, onePerEvent: false }, now);

@@ -163,9 +163,9 @@ Each week the bot sends a **banker trixie** for each sport: the 3 biggest favour
 | Sport | When | Leg rule |
 |---|---|---|
 | Football | from the Friday scan | the 3 biggest favourites (backtested) |
-| Tennis, NBA, NFL, NHL, MMA, rugby | first scan of the week with 3 qualifying legs | every leg 70%+ likely (untested) |
+| Tennis, NBA, NFL, NHL, MMA, rugby | first scan of the week with 3 qualifying legs | every leg 70%+ likely, and value no worse than −6% (untested) |
 
-Any banker priced more than 6% below fair is skipped. `/report` shows a line per sport (placed, paid out, profit), so you can see which sports earn their place. Settings: `EDGE_BANKER_SPORTS` (e.g. `football,tennis,nba`), `EDGE_BANKERS_PER_WEEK`, `EDGE_BANKER_LEG_MIN_PROB`, `EDGE_BANKER_MIN_VALUE`.
+For the untested sports, a banker priced more than 6% below fair is skipped; football is always sent, showing its value so you can judge. `/report` shows a line per sport (placed, paid out, profit), so you can see which sports earn their place. Settings: `EDGE_BANKER_SPORTS` (e.g. `football,tennis,nba`), `EDGE_BANKERS_PER_WEEK`, `EDGE_BANKER_LEG_MIN_PROB`, `EDGE_BANKER_MIN_VALUE`.
 
 **Football** is the one that was tested:
 

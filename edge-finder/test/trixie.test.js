@@ -97,7 +97,12 @@ test('a banker for another sport: its 3 biggest favourites, best bookmaker, othe
 test('untested sports need 70%+ legs, and poorly priced bankers are skipped', () => {
   const slate = nbaSlate().filter((g) => g.id !== 'g1'); // leaves only two 70%+ favourites
   assert.equal(findBankerTrixie(slate, loadConfig({}, { books: 'paddypower' }), NOW_NBA, 'nba'), null);
-  assert.equal(findBankerTrixie(nbaSlate(), loadConfig({}, { books: 'paddypower', 'banker-min-value': 0.05 }), NOW_NBA, 'nba'), null);
+  const why = {};
+  assert.equal(findBankerTrixie(nbaSlate(), loadConfig({}, { books: 'paddypower', 'banker-min-value': 0.05 }), NOW_NBA, 'nba', why), null);
+  assert.match(why.reason, /below the 5% floor/);
+  const few = {};
+  findBankerTrixie(slate, loadConfig({}, { books: 'paddypower' }), NOW_NBA, 'nba', few);
+  assert.match(few.reason, /only 2 favourites 70%\+ likely/);
   assert.equal(bankerSportOf('tennis_atp_paris_masters'), 'tennis');
   assert.equal(bankerSportOf('rugbyunion_six_nations'), 'rugby');
   assert.equal(bankerSportOf('cricket_test_match'), null);

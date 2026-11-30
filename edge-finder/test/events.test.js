@@ -62,3 +62,16 @@ test('the budget spreads credits over the rest of the month', () => {
   assert.equal(runBudget(0, NOW, 2), 0);
   assert.equal(runBudget(null, NOW, 2), Infinity);
 });
+
+test('retries when the odds service says requests are too frequent', async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls++;
+    if (calls < 3) return new Response('{"message":"Requests are too frequent"}', { status: 429 });
+    return Response.json([{ key: 'soccer_epl', active: true }], { headers: { 'x-requests-remaining': '100' } });
+  };
+  const { fetchSports } = await import('../src/odds-api.js');
+  const r = await fetchSports({ apiKey: 'k', fetchImpl });
+  assert.equal(calls, 3);
+  assert.equal(r.data[0].key, 'soccer_epl');
+});

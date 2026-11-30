@@ -2,10 +2,17 @@
 // costs (number of markets) x (number of regions) credits from your quota.
 const BASE = 'https://api.the-odds-api.com/v4';
 
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function get(path, params, fetchImpl) {
   const url = new URL(`${BASE}${path}`);
   url.search = new URLSearchParams(params).toString();
-  const res = await fetchImpl(url);
+  let res = await fetchImpl(url);
+  // "Requests are too frequent": back off and try again a few times.
+  for (let attempt = 1; res.status === 429 && attempt <= 3; attempt++) {
+    await pause(1000 * attempt);
+    res = await fetchImpl(url);
+  }
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`Odds API ${res.status} on ${path}: ${body.slice(0, 300)}`);

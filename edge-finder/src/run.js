@@ -337,9 +337,9 @@ export async function runOnce({ cfg, store, bot, now = new Date(), fixture, scor
     const weekStart = ukDate(now.getTime() - ukWeekday(now) * 864e5);
     diag.bankers = cfg.banker ? cfg.bankerSports.filter((s) => BANKER_SPORTS[s]).map((s) => {
       // Why each sport did or didn't get a banker, for the run log.
-      const any = findBankerTrixie(events, { ...cfg, bankerMinValue: -1 }, now.getTime(), s);
-      if (!any) return `${s}: fewer than 3 qualifying favourites`;
-      return `${s}: best value ${pct(any.ev)} with ${any.bookTitle}${any.ev < cfg.bankerMinValue ? ` (below the ${pct(cfg.bankerMinValue)} floor)` : ''}`;
+      const explain = {};
+      const b = findBankerTrixie(events, cfg, now.getTime(), s, explain);
+      return b ? `${s}: ready, value ${pct(b.ev)} with ${b.bookTitle}` : `${s}: ${explain.reason}`;
     }) : [];
     let bankerRoom = cfg.banker && cfg.books.length
       ? Math.max(0, cfg.bankersPerWeek - store.doublesSentSince(new Date(now.getTime() - 7 * 864e5), 'banker')) : 0;
