@@ -163,9 +163,9 @@ Up to **3 banker trixies a day**, across all sports: three strong favourites fro
 | Banker | When | Leg rule |
 |---|---|---|
 | Weekly football | from the Friday scan | the weekend's 3 biggest football favourites (backtested) |
-| Daily, any sport | every scan, until the day's 3 are sent | 3 favourites in the next 24 hours, each 70%+ likely; value no worse than −6% |
+| Daily, all sports pooled | every scan, until the day's 3 are sent | 3 favourites in the next 24 hours from any sports (e.g. 2 NBA + 1 NHL), each 70%+ likely; value no worse than −6% |
 
-- A sport can fill more than one daily banker (its favourites 1–3, then 4–6) if enough are 70%+.
+- Favourites from every sport are pooled, strongest first, so one banker can mix sports and a busy day can fill all 3.
 - No match is used in two bankers, and the likeliest bankers go first.
 - **Quiet days send fewer or none.** That's deliberate: the alternative is weak legs.
 - `/report` shows a line per sport (placed, paid out, profit), so you can see which ones earn their place. Tap ✅ Placed for it to count.

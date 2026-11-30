@@ -133,3 +133,29 @@ test('daily bankers: up to the limit, 70%+ legs, no match twice, likeliest first
   assert.deepEqual(findDailyBankers(slate, cfg, NOW_NBA, { exclude: new Set(['a']) }).map((d) => d.legs.map((l) => l.eventId)), [['b', 'c', 'd']],
     'excluded matches are skipped');
 });
+
+test('daily bankers can mix sports when no single sport has 3 strong favourites', () => {
+  const F = '2026-11-30T09:00:00Z';
+  const game = (id, sport, fav, pin, pp, hours) => ({
+    id, sport_key: sport, sport_title: sport, commence_time: new Date(Date.parse(F) + hours * 3600e3).toISOString(),
+    home_team: fav, away_team: `${fav} opponents`, bookmakers: [
+      { key: 'pinnacle', title: 'Pinnacle', last_update: F, markets: [{ key: 'h2h', last_update: F, outcomes: [{ name: fav, price: pin[0] }, { name: `${fav} opponents`, price: pin[1] }] }] },
+      { key: 'paddypower', title: 'Paddy Power', last_update: F, markets: [{ key: 'h2h', last_update: F, outcomes: [{ name: fav, price: pp[0] }, { name: `${fav} opponents`, price: pp[1] }] }] },
+    ],
+  });
+  const slate = [
+    game('n1', 'basketball_nba', 'Celtics', [1.12, 7.5], [1.11, 6.5], 10),
+    game('n2', 'basketball_nba', 'Thunder', [1.18, 5.5], [1.17, 5.0], 11),
+    game('h1', 'icehockey_nhl', 'Panthers', [1.30, 3.9], [1.29, 3.6], 9),
+    game('n3', 'basketball_nba', 'Nuggets', [1.80, 2.1], [1.75, 2.05], 12),
+  ];
+  const why = {};
+  const [d, ...rest] = findDailyBankers(slate, loadConfig({}, { books: 'paddypower' }), NOW_NBA, { explain: why });
+  assert.equal(rest.length, 0);
+  assert.equal(d.bankerSport, 'mixed');
+  assert.deepEqual(d.legs.map((l) => l.eventId), ['h1', 'n1', 'n2']);
+  assert.match(why.reason, /1 possible/);
+  const few = {};
+  findDailyBankers(slate.slice(0, 2), loadConfig({}, { books: 'paddypower' }), NOW_NBA, { explain: few });
+  assert.match(few.reason, /only 2 favourites 70%\+ likely across all sports/);
+});

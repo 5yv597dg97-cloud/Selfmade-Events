@@ -86,10 +86,17 @@ export const BANKER_SPORTS = {
   nhl: { prefix: 'icehockey_nhl', name: 'NHL' },
   mma: { prefix: 'mma_', name: 'MMA' },
   rugby: { prefix: 'rugby', name: 'Rugby' },
+  mixed: { prefix: null, name: 'Multi-sport' }, // daily bankers whose legs span sports
 };
 
 export const bankerSportOf = (sportKey = '') =>
-  Object.keys(BANKER_SPORTS).find((k) => sportKey.startsWith(BANKER_SPORTS[k].prefix)) ?? null;
+  Object.keys(BANKER_SPORTS).find((k) => BANKER_SPORTS[k].prefix && sportKey.startsWith(BANKER_SPORTS[k].prefix)) ?? null;
+
+/** The banker sport for a set of legs: theirs if they share one, otherwise "mixed". */
+export const bankerSportOfLegs = (legs) => {
+  const sports = new Set(legs.map((l) => bankerSportOf(l.sport)));
+  return sports.size === 1 ? [...sports][0] ?? 'football' : 'mixed';
+};
 
 /**
  * A weekly "banker trixie" for one sport: its three biggest favourites starting
@@ -154,40 +161,49 @@ function bankerPick(best, soon, cfg, now, { sport, tested, daily = false }) {
 }
 
 /**
- * Daily bankers: up to `limit` trixies from matches in the next 24 hours, any
- * sport, every leg at least `bankerLegMinProb` likely and the trixie no worse
- * than `bankerMinValue`. A sport can fill more than one (its favourites 1-3,
- * then 4-6...). No match appears twice, and matches in `exclude` are skipped.
- * Likeliest to land first.
+ * Daily bankers: up to `limit` trixies from matches in the next 24 hours, from
+ * every banker sport pooled together (so 2 NBA favourites and 1 NHL favourite
+ * can make one). Every leg is at least `bankerLegMinProb` likely and the
+ * trixie no worse than `bankerMinValue`. No match appears twice; matches in
+ * `exclude` are skipped. Likeliest to land first.
  */
-export function findDailyBankers(events, cfg, now = Date.now(), { limit = cfg.bankersPerDay, exclude = new Set() } = {}) {
+export function findDailyBankers(events, cfg, now = Date.now(), { limit = cfg.bankersPerDay, exclude = new Set(), explain = null } = {}) {
+  const sports = cfg.bankerSports.filter((s) => BANKER_SPORTS[s]?.prefix);
+  const soon = events.filter((e) => sports.some((s) => e.sport_key?.startsWith(BANKER_SPORTS[s].prefix)) && !exclude.has(e.id)
+    && Date.parse(e.commence_time) - now <= cfg.dailyBankerWindowHours * 3600e3);
   const candidates = [];
-  for (const sport of cfg.bankerSports.filter((s) => BANKER_SPORTS[s])) {
-    const soon = events.filter((e) => e.sport_key?.startsWith(BANKER_SPORTS[sport].prefix) && !exclude.has(e.id)
-      && Date.parse(e.commence_time) - now <= cfg.dailyBankerWindowHours * 3600e3);
-    if (soon.length < 3) continue;
-    for (const book of cfg.books) {
-      const prices = scan(soon, {
-        ...cfg, books: [book], minProb: 0, minEdge: -1, minOdds: 1.01, maxOdds: 1000, onePerEvent: false,
-      }, now).filter((l) => !l.suspicious && l.outcome !== 'Draw');
-      const fav = new Map();
-      for (const l of prices) if (!fav.has(l.eventId) || l.fairProb > fav.get(l.eventId).fairProb) fav.set(l.eventId, l);
-      const legs = [...fav.values()].filter((l) => l.fairProb >= cfg.bankerLegMinProb).sort((a, b) => b.fairProb - a.fairProb);
-      for (let i = 0; i + 3 <= legs.length; i += 3) {
-        const trio = legs.slice(i, i + 3);
-        const stats = trixieStats(trio);
-        if (stats.ev >= cfg.bankerMinValue) candidates.push({ sport, soon, best: { book, trio, ...stats } });
-      }
+  let mostLegs = 0;
+  let bestValue = -Infinity;
+  for (const book of cfg.books) {
+    const prices = scan(soon, {
+      ...cfg, books: [book], minProb: 0, minEdge: -1, minOdds: 1.01, maxOdds: 1000, onePerEvent: false,
+    }, now).filter((l) => !l.suspicious && l.outcome !== 'Draw');
+    const fav = new Map();
+    for (const l of prices) if (!fav.has(l.eventId) || l.fairProb > fav.get(l.eventId).fairProb) fav.set(l.eventId, l);
+    const legs = [...fav.values()].filter((l) => l.fairProb >= cfg.bankerLegMinProb).sort((a, b) => b.fairProb - a.fairProb);
+    mostLegs = Math.max(mostLegs, legs.length);
+    for (let i = 0; i + 3 <= legs.length; i += 3) {
+      const trio = legs.slice(i, i + 3);
+      const stats = trixieStats(trio);
+      bestValue = Math.max(bestValue, stats.ev);
+      if (stats.ev >= cfg.bankerMinValue) candidates.push({ book, trio, ...stats });
     }
   }
+  if (explain) {
+    explain.reason = candidates.length
+      ? `${candidates.length} possible, best value ${(bestValue * 100).toFixed(1)}%`
+      : mostLegs < 3
+        ? `only ${mostLegs} favourite${mostLegs === 1 ? '' : 's'} ${Math.round(cfg.bankerLegMinProb * 100)}%+ likely across all sports in the next ${cfg.dailyBankerWindowHours} hours`
+        : `best value ${(bestValue * 100).toFixed(1)}% is below the ${(cfg.bankerMinValue * 100).toFixed(0)}% floor`;
+  }
   // The best-priced version of each trio first, then never reuse a match.
-  candidates.sort((a, b) => b.best.ev - a.best.ev);
+  candidates.sort((a, b) => b.ev - a.ev);
   const used = new Set();
-  const chosen = candidates.filter(({ best }) => {
+  const chosen = candidates.filter((best) => {
     if (best.trio.some((l) => used.has(l.eventId))) return false;
     best.trio.forEach((l) => used.add(l.eventId));
     return true;
   });
-  chosen.sort((a, b) => b.best.pAll - a.best.pAll);
-  return chosen.slice(0, limit).map(({ sport, soon, best }) => bankerPick(best, soon, cfg, now, { sport, tested: false, daily: true }));
+  chosen.sort((a, b) => b.pAll - a.pAll);
+  return chosen.slice(0, limit).map((best) => bankerPick(best, soon, cfg, now, { sport: bankerSportOfLegs(best.trio), tested: false, daily: true }));
 }

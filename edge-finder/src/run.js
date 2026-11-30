@@ -5,7 +5,7 @@ import { loadEvents, settleFinished } from './events.js';
 import { report, doublesReport } from './store.js';
 import { findDoubles, fractional } from './doubles.js';
 import { findScorelineDoubles } from './scorelines.js';
-import { findTrixies, findBankerTrixie, findDailyBankers, trixieOutcome, BANKER_SPORTS, bankerSportOf } from './trixie.js';
+import { findTrixies, findBankerTrixie, findDailyBankers, trixieOutcome, BANKER_SPORTS, bankerSportOfLegs } from './trixie.js';
 import { manualResult, doubleOutcome } from './settle.js';
 import { esc } from './telegram.js';
 import { money, pct, when, selection, ukDate, ukWeekday, icon } from './format.js';
@@ -72,7 +72,7 @@ export function bankerMessage(t) {
   const sport = BANKER_SPORTS[t.bankerSport ?? 'football'];
   return [
     t.daily
-      ? `🏦 <b>${sport.name} banker trixie</b> with ${esc(t.bookTitle)}: 3 strong ${sport.name} favourites in the next 24 hours`
+      ? `🏦 <b>${sport.name} banker trixie</b> with ${esc(t.bookTitle)}: 3 strong favourites in the next 24 hours`
       : `🏦 <b>${sport.name} banker trixie</b> with ${esc(t.bookTitle)}: the 3 biggest ${sport.name} favourites in the next few days`,
     ...t.legs.map((l, i) => `${i + 1}. ${icon(l.sport)} <b>${esc(selection(l))}</b> @ ${l.odds} · ${pct(l.fairProb, 0)} · ${esc(l.home)} v ${esc(l.away)} · ${when(l.commenceTime)}`),
     '',
@@ -106,7 +106,7 @@ function reportText(store, cfg) {
   const bankers = store.allDoubles().filter((x) => x.pick_id.startsWith('b'));
   const bySport = new Map();
   for (const b of bankers) {
-    const key = bankerSportOf(JSON.parse(b.legs)[0]?.sport) ?? 'football';
+    const key = bankerSportOfLegs(JSON.parse(b.legs));
     if (!bySport.has(key)) bySport.set(key, []);
     bySport.get(key).push(b);
   }
@@ -334,13 +334,15 @@ export async function runOnce({ cfg, store, bot, now = new Date(), fixture, scor
       }
     }
 
-    diag.bankers = cfg.banker ? cfg.bankerSports.filter((x) => BANKER_SPORTS[x]).map((x) => {
+    const dailyWhy = {};
+    if (cfg.banker) findDailyBankers(events, cfg, now.getTime(), { explain: dailyWhy });
+    diag.bankers = cfg.banker ? [`daily (all sports pooled): ${dailyWhy.reason}`, ...cfg.bankerSports.filter((x) => BANKER_SPORTS[x]?.prefix).map((x) => {
       // Why each sport could or couldn't fill a banker (football: its weekly one; others: the next 24 hours).
       const explain = {};
       const window = x === 'football' ? cfg : { ...cfg, bankerWindowHours: cfg.dailyBankerWindowHours };
       const b = findBankerTrixie(events, window, now.getTime(), x, explain);
       return b ? `${x}: possible, value ${pct(b.ev)} with ${b.bookTitle}` : `${x}: ${explain.reason}`;
-    }) : [];
+    })] : [];
     // Banker trixies: the weekly football one from the Friday scan, then daily
     // bankers in any sport, up to bankersPerDay in all.
     const weekStart = ukDate(now.getTime() - ukWeekday(now) * 864e5);

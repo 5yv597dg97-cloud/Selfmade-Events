@@ -298,7 +298,7 @@ test('daily bankers across sports alongside the Friday football one, capped per 
   await runOnce({ cfg, store, bot, now: new Date('2026-10-16T08:00:00Z'), fixture: file }); // Friday
   const bankers = bot.sent.filter((m) => /banker trixie/i.test(m.text));
   assert.deepEqual(bankers.map((m) => m.text.match(/<b>(\w+) banker trixie/)[1]), ['Football', 'NBA']);
-  assert.match(bankers[1].text, /3 strong NBA favourites in the next 24 hours/);
+  assert.match(bankers[1].text, /<b>NBA banker trixie<\/b>.*3 strong favourites in the next 24 hours/);
   assert.match(bankers[1].text, /Daily bankers haven't been tested/);
 
   // Place the NBA banker; Boston and OKC win, Cleveland loses.
