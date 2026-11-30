@@ -158,14 +158,19 @@ Up to 2 a week, the bot sends a **trixie**: 3 selections from different matches 
 
 ### Banker trixies
 
-Each week the bot sends a **banker trixie** for each sport: the 3 biggest favourites starting in the next 3 days, at whichever of your bookmakers prices those three best (other bookmakers' prices are listed too). £0.50 a line, £2 each, and no more than 4 a week across all sports.
+Up to **3 banker trixies a day**, across all sports: three strong favourites from different matches, staked as a trixie at whichever of your bookmakers prices them best (other bookmakers' prices are listed too). £0.50 a line, £2 each, so at most £6 a day and £42 a week.
 
-| Sport | When | Leg rule |
+| Banker | When | Leg rule |
 |---|---|---|
-| Football | from the Friday scan | the 3 biggest favourites (backtested) |
-| Tennis, NBA, NFL, NHL, MMA, rugby | first scan of the week with 3 qualifying legs | every leg 70%+ likely, and value no worse than −6% (untested) |
+| Weekly football | from the Friday scan | the weekend's 3 biggest football favourites (backtested) |
+| Daily, any sport | every scan, until the day's 3 are sent | 3 favourites in the next 24 hours, each 70%+ likely; value no worse than −6% |
 
-For the untested sports, a banker priced more than 6% below fair is skipped; football is always sent, showing its value so you can judge. `/report` shows a line per sport (placed, paid out, profit), so you can see which sports earn their place. Settings: `EDGE_BANKER_SPORTS` (e.g. `football,tennis,nba`), `EDGE_BANKERS_PER_WEEK`, `EDGE_BANKER_LEG_MIN_PROB`, `EDGE_BANKER_MIN_VALUE`.
+- A sport can fill more than one daily banker (its favourites 1–3, then 4–6) if enough are 70%+.
+- No match is used in two bankers, and the likeliest bankers go first.
+- **Quiet days send fewer or none.** That's deliberate: the alternative is weak legs.
+- `/report` shows a line per sport (placed, paid out, profit), so you can see which ones earn their place. Tap ✅ Placed for it to count.
+- The £70 stop-loss pauses bankers as well.
+- Settings: `EDGE_BANKERS_PER_DAY`, `EDGE_BANKER_SPORTS` (e.g. `football,tennis,nba`), `EDGE_BANKER_LEG_MIN_PROB`, `EDGE_BANKER_MIN_VALUE`, `EDGE_DAILY_BANKER_WINDOW_HOURS`.
 
 **Football** is the one that was tested:
 
@@ -178,7 +183,7 @@ This is **not a value bet**. It's based on a test over 103 real weeks (10,367 ma
 | Longest run with nothing back | 1 week | 1 week |
 | Profit on £206 staked | −£7.57 | +£0.40 |
 
-So it pays something back almost every week and costs roughly nothing over time: steady entertainment rather than profit. **The other sports have not been tested on past results**, which is why their legs must each be 70%+ likely; judge them by their `/report` line. The message shows its value against fair prices so you can see when a weekend's prices are poor. `EDGE_BANKER=false` turns it off. Run the test yourself with the workflow's **trixie-test** mode.
+So it pays something back almost every week and costs roughly nothing over time: steady entertainment rather than profit. **Daily bankers have not been tested on past results**, which is why their legs must each be 70%+ likely; judge them by their `/report` lines. The message shows its value against fair prices so you can see when a weekend's prices are poor. `EDGE_BANKER=false` turns it off. Run the test yourself with the workflow's **trixie-test** mode.
 
 ### Stats model (for information)
 

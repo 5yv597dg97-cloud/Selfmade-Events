@@ -47,7 +47,7 @@ test('settling a trixie', () => {
   assert.equal(trixieOutcome({ stake, legs: legs(['won', 'lost', 'void']) }).status, 'part'); // the 1.2 double pays as a single
 });
 
-import { findBankerTrixie, bankerSportOf } from '../src/trixie.js';
+import { findBankerTrixie, bankerSportOf, findDailyBankers } from '../src/trixie.js';
 
 test('banker trixie: the three biggest football favourites at the best-priced bookmaker', () => {
   const friday = Date.parse('2026-10-16T08:00:00Z');
@@ -106,4 +106,30 @@ test('untested sports need 70%+ legs, and poorly priced bankers are skipped', ()
   assert.equal(bankerSportOf('tennis_atp_paris_masters'), 'tennis');
   assert.equal(bankerSportOf('rugbyunion_six_nations'), 'rugby');
   assert.equal(bankerSportOf('cricket_test_match'), null);
+});
+
+test('daily bankers: up to the limit, 70%+ legs, no match twice, likeliest first', () => {
+  // Six strong NBA favourites tonight make two bankers; a weaker game and a game tomorrow night are left out.
+  const F = '2026-11-30T09:00:00Z';
+  const game = (id, fav, pin, pp, hours) => ({
+    id, sport_key: 'basketball_nba', sport_title: 'NBA', commence_time: new Date(Date.parse(F) + hours * 3600e3).toISOString(),
+    home_team: fav, away_team: `${fav} opponents`, bookmakers: [
+      { key: 'pinnacle', title: 'Pinnacle', last_update: F, markets: [{ key: 'h2h', last_update: F, outcomes: [{ name: fav, price: pin[0] }, { name: `${fav} opponents`, price: pin[1] }] }] },
+      { key: 'paddypower', title: 'Paddy Power', last_update: F, markets: [{ key: 'h2h', last_update: F, outcomes: [{ name: fav, price: pp[0] }, { name: `${fav} opponents`, price: pp[1] }] }] },
+    ],
+  });
+  const slate = [
+    game('a', 'A', [1.10, 8.5], [1.09, 7.5], 5), game('b', 'B', [1.12, 7.5], [1.11, 6.5], 6), game('c', 'C', [1.15, 6.4], [1.14, 5.8], 7),
+    game('d', 'D', [1.25, 4.3], [1.24, 4.0], 8), game('e', 'E', [1.28, 4.0], [1.27, 3.7], 9), game('f', 'F', [1.33, 3.5], [1.31, 3.3], 10),
+    game('g', 'G', [1.90, 2.0], [1.85, 1.95], 11), game('late', 'Late', [1.05, 15], [1.04, 12], 30),
+  ];
+  const cfg = loadConfig({}, { books: 'paddypower' });
+  const daily = findDailyBankers(slate, cfg, NOW_NBA);
+  assert.equal(daily.length, 2);
+  assert.deepEqual(daily.map((d) => d.legs.map((l) => l.eventId)), [['a', 'b', 'c'], ['d', 'e', 'f']]);
+  assert.ok(daily.every((d) => d.daily && d.legs.every((l) => l.fairProb >= 0.7)));
+  assert.ok(daily[0].pAll > daily[1].pAll, 'likeliest first');
+  assert.equal(findDailyBankers(slate, cfg, NOW_NBA, { limit: 1 }).length, 1);
+  assert.deepEqual(findDailyBankers(slate, cfg, NOW_NBA, { exclude: new Set(['a']) }).map((d) => d.legs.map((l) => l.eventId)), [['b', 'c', 'd']],
+    'excluded matches are skipped');
 });

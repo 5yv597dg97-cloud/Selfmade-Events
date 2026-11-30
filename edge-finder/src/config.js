@@ -46,7 +46,8 @@ const DEFAULTS = {
   bankerUnitStake: 0.5,
   bankerWindowHours: 72, // matches starting within this long of the scan
   bankerSports: 'football,tennis,nba,nfl,nhl,mma,rugby',
-  bankersPerWeek: 4, // all sports together
+  bankersPerDay: 3, // all sports together, including the Friday football banker
+  dailyBankerWindowHours: 24,
   bankerLegMinProb: 0.7, // untested sports only
   bankerMinValue: -0.06, // skip a banker priced more than this far below fair
   scorelines: false,
@@ -101,7 +102,7 @@ const ENV = {
   trixieLegMinProb: 'EDGE_TRIXIE_LEG_MIN_PROB', trixieLegMinEdge: 'EDGE_TRIXIE_LEG_MIN_EDGE',
   trixieLegMaxOdds: 'EDGE_TRIXIE_LEG_MAX_ODDS', trixieMinEdge: 'EDGE_TRIXIE_MIN_EDGE',
   banker: 'EDGE_BANKER', bankerUnitStake: 'EDGE_BANKER_UNIT_STAKE', bankerWindowHours: 'EDGE_BANKER_WINDOW_HOURS',
-  bankerSports: 'EDGE_BANKER_SPORTS', bankersPerWeek: 'EDGE_BANKERS_PER_WEEK', bankerLegMinProb: 'EDGE_BANKER_LEG_MIN_PROB',
+  bankerSports: 'EDGE_BANKER_SPORTS', bankersPerDay: 'EDGE_BANKERS_PER_DAY', dailyBankerWindowHours: 'EDGE_DAILY_BANKER_WINDOW_HOURS', bankerLegMinProb: 'EDGE_BANKER_LEG_MIN_PROB',
   bankerMinValue: 'EDGE_BANKER_MIN_VALUE',
   scorelines: 'EDGE_SCORELINES', footballMarkets: 'EDGE_FOOTBALL_MARKETS', scorelineLegEdge: 'EDGE_SCORELINE_LEG_EDGE',
   scorelineTopN: 'EDGE_SCORELINE_TOP_N', scorelineTarget: 'EDGE_SCORELINE_TARGET',

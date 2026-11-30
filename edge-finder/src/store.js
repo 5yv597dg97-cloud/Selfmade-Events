@@ -123,6 +123,15 @@ export function openStore(path) {
       return db.prepare('SELECT sent_at, data FROM picks WHERE sent_at >= ?').all(since)
         .filter((r) => ukDate(r.sent_at) === today && !JSON.parse(r.data).kind).length;
     },
+    /** Banker trixies sent on the same UK day as `now`, and the matches they used in the last 3 days. */
+    bankersSent(now, ukDate) {
+      const rows = db.prepare('SELECT sent_at, data FROM picks WHERE sent_at >= ?').all(new Date(now.getTime() - 3 * 864e5).toISOString())
+        .map((r) => ({ at: r.sent_at, ...JSON.parse(r.data) })).filter((d) => d.banker);
+      return {
+        today: rows.filter((d) => ukDate(d.at) === ukDate(now)).length,
+        events: new Set(rows.flatMap((d) => d.legs.map((l) => l.eventId))),
+      };
+    },
     setPickStatus(id, status) {
       db.prepare('UPDATE picks SET status = ? WHERE id = ?').run(status, id);
     },

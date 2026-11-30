@@ -5,7 +5,7 @@ import { loadEvents, settleFinished } from './events.js';
 import { report, doublesReport } from './store.js';
 import { findDoubles, fractional } from './doubles.js';
 import { findScorelineDoubles } from './scorelines.js';
-import { findTrixies, findBankerTrixie, trixieOutcome, BANKER_SPORTS, bankerSportOf } from './trixie.js';
+import { findTrixies, findBankerTrixie, findDailyBankers, trixieOutcome, BANKER_SPORTS, bankerSportOf } from './trixie.js';
 import { manualResult, doubleOutcome } from './settle.js';
 import { esc } from './telegram.js';
 import { money, pct, when, selection, ukDate, ukWeekday, icon } from './format.js';
@@ -71,7 +71,9 @@ export function trixieMessage(t) {
 export function bankerMessage(t) {
   const sport = BANKER_SPORTS[t.bankerSport ?? 'football'];
   return [
-    `🏦 <b>${sport.name} banker trixie</b> with ${esc(t.bookTitle)}: the 3 biggest ${sport.name} favourites in the next few days`,
+    t.daily
+      ? `🏦 <b>${sport.name} banker trixie</b> with ${esc(t.bookTitle)}: 3 strong ${sport.name} favourites in the next 24 hours`
+      : `🏦 <b>${sport.name} banker trixie</b> with ${esc(t.bookTitle)}: the 3 biggest ${sport.name} favourites in the next few days`,
     ...t.legs.map((l, i) => `${i + 1}. ${icon(l.sport)} <b>${esc(selection(l))}</b> @ ${l.odds} · ${pct(l.fairProb, 0)} · ${esc(l.home)} v ${esc(l.away)} · ${when(l.commenceTime)}`),
     '',
     `Stake <b>${money(t.unit)} × 4 = ${money(t.stake)}</b> (choose Trixie on the bet slip)`,
@@ -82,7 +84,7 @@ export function bankerMessage(t) {
     ...(t.others?.length ? [`Other bookmakers: ${t.others.map((o) => `${esc(o.title)} ${o.odds.join(' / ')} (${o.ev >= 0 ? '+' : ''}${pct(o.ev)})`).join(' · ')}`] : []),
     t.tested !== false
       ? '<i>Over 103 past football weeks this paid something back 96% of the time and roughly broke even: steady entertainment, not a money-maker.</i>'
-      : `<i>Not yet tested on past ${sport.name} results: every leg is 70%+ likely, and /report tracks how ${sport.name} bankers actually do.</i>`,
+      : `<i>Daily bankers haven't been tested on past results: every leg is 70%+ likely, and /report tracks how ${sport.name} bankers actually do.</i>`,
     `<i>Not counted in your win rate.</i> Pick <code>${t.id}</code>`,
   ].join('\n');
 }
@@ -332,29 +334,31 @@ export async function runOnce({ cfg, store, bot, now = new Date(), fixture, scor
       }
     }
 
-    // Banker trixies: one a week per sport (football from the Friday scan, the
-    // rest on any day), and no more than bankersPerWeek across all sports.
-    const weekStart = ukDate(now.getTime() - ukWeekday(now) * 864e5);
-    diag.bankers = cfg.banker ? cfg.bankerSports.filter((s) => BANKER_SPORTS[s]).map((s) => {
-      // Why each sport did or didn't get a banker, for the run log.
+    diag.bankers = cfg.banker ? cfg.bankerSports.filter((x) => BANKER_SPORTS[x]).map((x) => {
+      // Why each sport could or couldn't fill a banker (football: its weekly one; others: the next 24 hours).
       const explain = {};
-      const b = findBankerTrixie(events, cfg, now.getTime(), s, explain);
-      return b ? `${s}: ready, value ${pct(b.ev)} with ${b.bookTitle}` : `${s}: ${explain.reason}`;
+      const window = x === 'football' ? cfg : { ...cfg, bankerWindowHours: cfg.dailyBankerWindowHours };
+      const b = findBankerTrixie(events, window, now.getTime(), x, explain);
+      return b ? `${x}: possible, value ${pct(b.ev)} with ${b.bookTitle}` : `${x}: ${explain.reason}`;
     }) : [];
-    let bankerRoom = cfg.banker && cfg.books.length
-      ? Math.max(0, cfg.bankersPerWeek - store.doublesSentSince(new Date(now.getTime() - 7 * 864e5), 'banker')) : 0;
-    for (const sport of cfg.bankerSports.filter((s) => BANKER_SPORTS[s])) {
-      if (bankerRoom <= 0) break;
-      const key = sport === 'football' ? 'banker_week' : `banker_week_${sport}`;
-      if (store.getMeta(key) === weekStart || (sport === 'football' && ukWeekday(now) < 4)) continue;
-      const b = findBankerTrixie(events, cfg, now.getTime(), sport);
-      if (!b || store.pick(b.id)) continue;
+    // Banker trixies: the weekly football one from the Friday scan, then daily
+    // bankers in any sport, up to bankersPerDay in all.
+    const weekStart = ukDate(now.getTime() - ukWeekday(now) * 864e5);
+    const sentBankers = store.bankersSent(now, ukDate);
+    let bankerRoom = cfg.banker && cfg.books.length ? Math.max(0, cfg.bankersPerDay - sentBankers.today) : 0;
+    const bankers = [];
+    if (bankerRoom > 0 && cfg.bankerSports.includes('football') && ukWeekday(now) >= 4 && store.getMeta('banker_week') !== weekStart) {
+      const b = findBankerTrixie(events, cfg, now.getTime(), 'football');
+      if (b && !store.pick(b.id)) { bankers.push(b); store.setMeta('banker_week', weekStart); }
+    }
+    const exclude = new Set([...sentBankers.events, ...bankers.flatMap((b) => b.legs.map((l) => l.eventId))]);
+    bankers.push(...findDailyBankers(events, cfg, now.getTime(), { limit: bankerRoom - bankers.length, exclude }).filter((b) => !store.pick(b.id)));
+    for (const b of bankers.slice(0, bankerRoom)) {
       await bot.send(bankerMessage(b), { buttons: [[{ text: '✅ Placed', callback_data: `place:${b.id}` }, { text: 'Skip', callback_data: `skip:${b.id}` }]] });
       store.recordPick(b, now);
-      store.setMeta(key, weekStart);
       trixiesSent++;
-      bankerRoom--;
     }
+    if (cfg.banker && bankerRoom === 0) diag.bankers.push(`daily limit of ${cfg.bankersPerDay} already sent today`);
 
     if (found.length > picks.length) footer.push(`${found.length - picks.length} more pick${found.length - picks.length === 1 ? '' : 's'} held back by your ${cfg.maxPicksPerDay}-a-day limit.`);
     else if (!sent && !doublesSent && !trixiesSent) footer.push('No new picks this time. Most scans find none; that is normal.');

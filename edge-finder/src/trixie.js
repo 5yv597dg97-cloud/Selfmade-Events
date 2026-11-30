@@ -127,15 +127,19 @@ export function findBankerTrixie(events, cfg, now = Date.now(), sport = 'footbal
   }
   // Untested sports only: skip one priced too far below fair. Football keeps its backtested rules.
   if (!tested && best.ev < cfg.bankerMinValue) return why(`value ${(best.ev * 100).toFixed(1)}% is below the ${(cfg.bankerMinValue * 100).toFixed(0)}% floor`);
-  // Every bookmaker's price on these legs, for shopping around.
+  return bankerPick(best, soon, cfg, now, { sport, tested: Boolean(tested) });
+}
+
+/** Builds a banker pick from a chosen trio, listing every other bookmaker's price on the same legs. */
+function bankerPick(best, soon, cfg, now, { sport, tested, daily = false }) {
   const others = cfg.books.filter((b) => b !== best.book).map((book) => {
     const p = scan(soon, { ...cfg, books: [book], minProb: 0, minEdge: -1, minOdds: 1.01, maxOdds: 1000, onePerEvent: false }, now);
     const legs = best.trio.map((l) => p.find((x) => x.eventId === l.eventId && x.outcome === l.outcome));
     return legs.every(Boolean) ? { book, title: legs[0].bookTitle, odds: legs.map((x) => x.odds), ev: trixieStats(legs).ev } : null;
   }).filter(Boolean);
-  const trio = best.trio.sort((x, y) => x.commenceTime.localeCompare(y.commenceTime));
+  const trio = [...best.trio].sort((x, y) => x.commenceTime.localeCompare(y.commenceTime));
   return {
-    kind: 'trixie', banker: true, bankerSport: sport, tested: Boolean(tested), others,
+    kind: 'trixie', banker: true, bankerSport: sport, tested, daily, others,
     id: `b${createHash('sha1').update(trio.map((l) => l.id).join('|')).digest('hex').slice(0, 7)}`,
     book: best.book, bookTitle: trio[0].bookTitle,
     legs: trio.map((l) => ({
@@ -147,4 +151,43 @@ export function findBankerTrixie(events, cfg, now = Date.now(), sport = 'footbal
     unit: cfg.bankerUnitStake, stake: Math.round(cfg.bankerUnitStake * 4 * 100) / 100,
     commenceTime: trio[0].commenceTime,
   };
+}
+
+/**
+ * Daily bankers: up to `limit` trixies from matches in the next 24 hours, any
+ * sport, every leg at least `bankerLegMinProb` likely and the trixie no worse
+ * than `bankerMinValue`. A sport can fill more than one (its favourites 1-3,
+ * then 4-6...). No match appears twice, and matches in `exclude` are skipped.
+ * Likeliest to land first.
+ */
+export function findDailyBankers(events, cfg, now = Date.now(), { limit = cfg.bankersPerDay, exclude = new Set() } = {}) {
+  const candidates = [];
+  for (const sport of cfg.bankerSports.filter((s) => BANKER_SPORTS[s])) {
+    const soon = events.filter((e) => e.sport_key?.startsWith(BANKER_SPORTS[sport].prefix) && !exclude.has(e.id)
+      && Date.parse(e.commence_time) - now <= cfg.dailyBankerWindowHours * 3600e3);
+    if (soon.length < 3) continue;
+    for (const book of cfg.books) {
+      const prices = scan(soon, {
+        ...cfg, books: [book], minProb: 0, minEdge: -1, minOdds: 1.01, maxOdds: 1000, onePerEvent: false,
+      }, now).filter((l) => !l.suspicious && l.outcome !== 'Draw');
+      const fav = new Map();
+      for (const l of prices) if (!fav.has(l.eventId) || l.fairProb > fav.get(l.eventId).fairProb) fav.set(l.eventId, l);
+      const legs = [...fav.values()].filter((l) => l.fairProb >= cfg.bankerLegMinProb).sort((a, b) => b.fairProb - a.fairProb);
+      for (let i = 0; i + 3 <= legs.length; i += 3) {
+        const trio = legs.slice(i, i + 3);
+        const stats = trixieStats(trio);
+        if (stats.ev >= cfg.bankerMinValue) candidates.push({ sport, soon, best: { book, trio, ...stats } });
+      }
+    }
+  }
+  // The best-priced version of each trio first, then never reuse a match.
+  candidates.sort((a, b) => b.best.ev - a.best.ev);
+  const used = new Set();
+  const chosen = candidates.filter(({ best }) => {
+    if (best.trio.some((l) => used.has(l.eventId))) return false;
+    best.trio.forEach((l) => used.add(l.eventId));
+    return true;
+  });
+  chosen.sort((a, b) => b.best.pAll - a.best.pAll);
+  return chosen.slice(0, limit).map(({ sport, soon, best }) => bankerPick(best, soon, cfg, now, { sport, tested: false, daily: true }));
 }
