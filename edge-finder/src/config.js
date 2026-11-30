@@ -44,7 +44,11 @@ const DEFAULTS = {
   trixieMinEdge: 0.02, // the whole trixie at least 2% above fair
   banker: false,
   bankerUnitStake: 0.5,
-  bankerWindowHours: 72, // matches starting within this long of the Friday scan
+  bankerWindowHours: 72, // matches starting within this long of the scan
+  bankerSports: 'football,tennis,nba,nfl,nhl,mma,rugby',
+  bankersPerWeek: 4, // all sports together
+  bankerLegMinProb: 0.7, // untested sports only
+  bankerMinValue: -0.06, // skip a banker priced more than this far below fair
   scorelines: false,
   footballMarkets: 'h2h,totals', // totals feed the scoreline model; costs 1 extra credit per league scan
   scorelineLegEdge: 0.05, // a scoreline is only worth backing at least this far above its fair price
@@ -97,6 +101,8 @@ const ENV = {
   trixieLegMinProb: 'EDGE_TRIXIE_LEG_MIN_PROB', trixieLegMinEdge: 'EDGE_TRIXIE_LEG_MIN_EDGE',
   trixieLegMaxOdds: 'EDGE_TRIXIE_LEG_MAX_ODDS', trixieMinEdge: 'EDGE_TRIXIE_MIN_EDGE',
   banker: 'EDGE_BANKER', bankerUnitStake: 'EDGE_BANKER_UNIT_STAKE', bankerWindowHours: 'EDGE_BANKER_WINDOW_HOURS',
+  bankerSports: 'EDGE_BANKER_SPORTS', bankersPerWeek: 'EDGE_BANKERS_PER_WEEK', bankerLegMinProb: 'EDGE_BANKER_LEG_MIN_PROB',
+  bankerMinValue: 'EDGE_BANKER_MIN_VALUE',
   scorelines: 'EDGE_SCORELINES', footballMarkets: 'EDGE_FOOTBALL_MARKETS', scorelineLegEdge: 'EDGE_SCORELINE_LEG_EDGE',
   scorelineTopN: 'EDGE_SCORELINE_TOP_N', scorelineTarget: 'EDGE_SCORELINE_TARGET',
   creditBudget: 'EDGE_CREDIT_BUDGET', runsPerDay: 'EDGE_RUNS_PER_DAY',
@@ -124,6 +130,7 @@ export function loadConfig(env = process.env, flags = {}) {
     cfg[key] = value;
   }
   cfg.sports = list(cfg.sports);
+  cfg.bankerSports = list(cfg.bankerSports);
   cfg.books = list(cfg.books);
   cfg.marketList = list(cfg.markets);
   if (cfg.kellyFraction <= 0 || cfg.kellyFraction > 1) throw new Error('Kelly fraction must be in (0, 1]');

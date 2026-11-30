@@ -77,14 +77,31 @@ export function trixieOutcome({ legs, stake }) {
   return { status: pnl > 0 ? 'won' : ret === 0 ? 'lost' : 'part', pnl };
 }
 
+/** The sports that get their own weekly banker, in order of priority. Football is the one that was backtested. */
+export const BANKER_SPORTS = {
+  football: { prefix: 'soccer_', name: 'Football', tested: true },
+  tennis: { prefix: 'tennis_', name: 'Tennis' },
+  nba: { prefix: 'basketball_nba', name: 'NBA' },
+  nfl: { prefix: 'americanfootball_nfl', name: 'NFL' },
+  nhl: { prefix: 'icehockey_nhl', name: 'NHL' },
+  mma: { prefix: 'mma_', name: 'MMA' },
+  rugby: { prefix: 'rugby', name: 'Rugby' },
+};
+
+export const bankerSportOf = (sportKey = '') =>
+  Object.keys(BANKER_SPORTS).find((k) => sportKey.startsWith(BANKER_SPORTS[k].prefix)) ?? null;
+
 /**
- * The weekly "banker trixie": the three biggest football favourites starting
+ * A weekly "banker trixie" for one sport: its three biggest favourites starting
  * within the window, at whichever of your bookmakers prices them best. Not a
- * value bet: a backtest over 103 weeks found it paid something back 96% of
- * weeks and roughly broke even.
+ * value bet: for football, a backtest over 103 weeks found it paid something
+ * back 96% of weeks and roughly broke even. Other sports are untested, so their
+ * legs must each be at least `bankerLegMinProb` likely.
  */
-export function findBankerTrixie(events, cfg, now = Date.now()) {
-  const soon = events.filter((e) => e.sport_key?.startsWith('soccer_')
+export function findBankerTrixie(events, cfg, now = Date.now(), sport = 'football') {
+  const { prefix, tested } = BANKER_SPORTS[sport];
+  const minProb = tested ? 0 : cfg.bankerLegMinProb;
+  const soon = events.filter((e) => e.sport_key?.startsWith(prefix)
     && Date.parse(e.commence_time) - now <= cfg.bankerWindowHours * 3600e3);
   let best = null;
   for (const book of cfg.books) {
@@ -94,15 +111,22 @@ export function findBankerTrixie(events, cfg, now = Date.now()) {
     // Each match's favourite, then the three strongest.
     const fav = new Map();
     for (const l of prices) if (!fav.has(l.eventId) || l.fairProb > fav.get(l.eventId).fairProb) fav.set(l.eventId, l);
-    const trio = [...fav.values()].sort((a, b) => b.fairProb - a.fairProb).slice(0, 3);
+    const trio = [...fav.values()].filter((l) => l.fairProb >= minProb).sort((a, b) => b.fairProb - a.fairProb).slice(0, 3);
     if (trio.length < 3) continue;
     const stats = trixieStats(trio);
-    if (!best || stats.ev > best.ev) best = { book, trio, ...stats };
+    if (!best || stats.ev > best.ev) best = { book, trio, ...stats, prices };
   }
-  if (!best) return null;
+  // Too poorly priced to bother with, whatever the sport.
+  if (!best || best.ev < cfg.bankerMinValue) return null;
+  // Every bookmaker's price on these legs, for shopping around.
+  const others = cfg.books.filter((b) => b !== best.book).map((book) => {
+    const p = scan(soon, { ...cfg, books: [book], minProb: 0, minEdge: -1, minOdds: 1.01, maxOdds: 1000, onePerEvent: false }, now);
+    const legs = best.trio.map((l) => p.find((x) => x.eventId === l.eventId && x.outcome === l.outcome));
+    return legs.every(Boolean) ? { book, title: legs[0].bookTitle, odds: legs.map((x) => x.odds), ev: trixieStats(legs).ev } : null;
+  }).filter(Boolean);
   const trio = best.trio.sort((x, y) => x.commenceTime.localeCompare(y.commenceTime));
   return {
-    kind: 'trixie', banker: true,
+    kind: 'trixie', banker: true, bankerSport: sport, tested: Boolean(tested), others,
     id: `b${createHash('sha1').update(trio.map((l) => l.id).join('|')).digest('hex').slice(0, 7)}`,
     book: best.book, bookTitle: trio[0].bookTitle,
     legs: trio.map((l) => ({

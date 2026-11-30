@@ -47,7 +47,7 @@ test('settling a trixie', () => {
   assert.equal(trixieOutcome({ stake, legs: legs(['won', 'lost', 'void']) }).status, 'part'); // the 1.2 double pays as a single
 });
 
-import { findBankerTrixie } from '../src/trixie.js';
+import { findBankerTrixie, bankerSportOf } from '../src/trixie.js';
 
 test('banker trixie: the three biggest football favourites at the best-priced bookmaker', () => {
   const friday = Date.parse('2026-10-16T08:00:00Z');
@@ -60,4 +60,45 @@ test('banker trixie: the three biggest football favourites at the best-priced bo
   assert.ok(b.pAll > 0.4 && b.pAll + b.pTwo > 0.8); // Arsenal are only 68% here; real weekends usually have stronger favourites
   // Only matches within 72 hours count.
   assert.equal(findBankerTrixie(events, { ...cfg, bankerWindowHours: 24 }, friday), null);
+});
+
+// A made-up NBA slate: three big favourites, one middling one, priced at two bookmakers.
+function nbaSlate() {
+  const F = '2026-11-30T09:00:00Z';
+  const game = (id, fav, dog, pin, pp, wh, hours) => ({
+    id, sport_key: 'basketball_nba', sport_title: 'NBA', commence_time: new Date(Date.parse(F) + hours * 3600e3).toISOString(),
+    home_team: fav, away_team: dog, bookmakers: [
+      { key: 'pinnacle', title: 'Pinnacle', last_update: F, markets: [{ key: 'h2h', last_update: F, outcomes: [{ name: fav, price: pin[0] }, { name: dog, price: pin[1] }] }] },
+      { key: 'paddypower', title: 'Paddy Power', last_update: F, markets: [{ key: 'h2h', last_update: F, outcomes: [{ name: fav, price: pp[0] }, { name: dog, price: pp[1] }] }] },
+      { key: 'williamhill', title: 'William Hill', last_update: F, markets: [{ key: 'h2h', last_update: F, outcomes: [{ name: fav, price: wh[0] }, { name: dog, price: wh[1] }] }] },
+    ],
+  });
+  return [
+    game('g1', 'Boston Celtics', 'Washington Wizards', [1.12, 7.5], [1.11, 6.5], [1.12, 6.8], 10),
+    game('g2', 'Oklahoma City Thunder', 'Utah Jazz', [1.15, 6.4], [1.13, 5.8], [1.15, 6.0], 20),
+    game('g3', 'Cleveland Cavaliers', 'Charlotte Hornets', [1.22, 4.8], [1.20, 4.4], [1.22, 4.5], 30),
+    game('g4', 'Denver Nuggets', 'Phoenix Suns', [1.65, 2.35], [1.62, 2.25], [1.63, 2.3], 40),
+  ];
+}
+const NOW_NBA = Date.parse('2026-11-30T09:05:00Z');
+
+test('a banker for another sport: its 3 biggest favourites, best bookmaker, others listed', () => {
+  const cfg = loadConfig({}, { books: 'paddypower,williamhill' });
+  const b = findBankerTrixie(nbaSlate(), cfg, NOW_NBA, 'nba');
+  assert.equal(b.bankerSport, 'nba');
+  assert.equal(b.tested, false);
+  assert.deepEqual(b.legs.map((l) => l.outcome), ['Boston Celtics', 'Oklahoma City Thunder', 'Cleveland Cavaliers']);
+  assert.equal(b.book, 'williamhill', 'William Hill prices these three better');
+  assert.deepEqual(b.others.map((o) => [o.book, o.odds]), [['paddypower', [1.11, 1.13, 1.2]]]);
+  assert.ok(b.others[0].ev < b.ev);
+  assert.equal(findBankerTrixie(nbaSlate(), cfg, NOW_NBA, 'football'), null, 'no football in this slate');
+});
+
+test('untested sports need 70%+ legs, and poorly priced bankers are skipped', () => {
+  const slate = nbaSlate().filter((g) => g.id !== 'g1'); // leaves only two 70%+ favourites
+  assert.equal(findBankerTrixie(slate, loadConfig({}, { books: 'paddypower' }), NOW_NBA, 'nba'), null);
+  assert.equal(findBankerTrixie(nbaSlate(), loadConfig({}, { books: 'paddypower', 'banker-min-value': 0.05 }), NOW_NBA, 'nba'), null);
+  assert.equal(bankerSportOf('tennis_atp_paris_masters'), 'tennis');
+  assert.equal(bankerSportOf('rugbyunion_six_nations'), 'rugby');
+  assert.equal(bankerSportOf('cricket_test_match'), null);
 });

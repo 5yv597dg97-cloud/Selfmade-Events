@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, mkdtempSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from '../src/config.js';
@@ -257,18 +257,64 @@ test('the banker trixie goes out once a week, from Friday', async () => {
   const store = openStore(':memory:');
   const bot = fakeBot();
   await runOnce({ cfg, store, bot, now: new Date('2026-10-15T08:00:00Z'), fixture: FIXTURE }); // Thursday
-  assert.ok(!bot.sent.some((m) => /Banker trixie/.test(m.text)));
+  assert.ok(!bot.sent.some((m) => /banker trixie/i.test(m.text)));
   await runOnce({ cfg, store, bot, now: new Date('2026-10-16T08:00:00Z'), fixture: FIXTURE }); // Friday
-  const msg = bot.sent.find((m) => /Banker trixie/.test(m.text));
+  const msg = bot.sent.find((m) => /banker trixie/i.test(m.text));
   assert.match(msg.text, /with Paddy Power/);
   assert.match(msg.text, /Liverpool to win/);
   assert.match(msg.text, /96% of the time/);
   bot.sent = [];
   await runOnce({ cfg, store, bot, now: new Date('2026-10-16T16:00:00Z'), fixture: FIXTURE }); // Friday evening
-  assert.ok(!bot.sent.some((m) => /Banker trixie/.test(m.text)), 'only once a week');
+  assert.ok(!bot.sent.some((m) => /banker trixie/i.test(m.text)), 'only once a week');
   const id = msg.buttons[0][0].callback_data.split(':')[1];
   bot.queue = [tap(`place:${id}`)];
   await runOnce({ cfg, store, bot, now: new Date('2026-10-16T16:05:00Z'), fixture: FIXTURE });
   assert.ok(bot.sent.some((m) => /Logged banker trixie D\d+/.test(m.text)));
   store.close();
+});
+
+test('bankers for several sports in one week, capped, with a scorecard per sport', async () => {
+  const events = JSON.parse(readFileSync(FIXTURE));
+  // Add an NBA slate that runs alongside the sample football.
+  const F = '2026-10-14T11:58:00Z';
+  const game = (id, fav, dog, pin, pp, day) => ({
+    id, sport_key: 'basketball_nba', sport_title: 'NBA', commence_time: `2026-10-${day}T23:30:00Z`, home_team: fav, away_team: dog,
+    bookmakers: [
+      { key: 'pinnacle', title: 'Pinnacle', last_update: F, markets: [{ key: 'h2h', last_update: F, outcomes: [{ name: fav, price: pin[0] }, { name: dog, price: pin[1] }] }] },
+      { key: 'paddypower', title: 'Paddy Power', last_update: F, markets: [{ key: 'h2h', last_update: F, outcomes: [{ name: fav, price: pp[0] }, { name: dog, price: pp[1] }] }] },
+    ],
+  });
+  events.push(game('n1', 'Boston Celtics', 'Washington Wizards', [1.12, 7.5], [1.11, 6.5], 16),
+    game('n2', 'Oklahoma City Thunder', 'Utah Jazz', [1.15, 6.4], [1.14, 5.8], 17),
+    game('n3', 'Cleveland Cavaliers', 'Charlotte Hornets', [1.22, 4.8], [1.21, 4.4], 18));
+  const dir = mkdtempSync(join(tmpdir(), 'edge-'));
+  const file = join(dir, 'odds.json');
+  writeFileSync(file, JSON.stringify(events));
+
+  const cfg = loadConfig({}, { books: 'paddypower', 'max-stale-minutes': 1e6 });
+  const store = openStore(':memory:');
+  const bot = fakeBot();
+  await runOnce({ cfg, store, bot, now: new Date('2026-10-16T08:00:00Z'), fixture: file }); // Friday
+  const bankers = bot.sent.filter((m) => /banker trixie/i.test(m.text));
+  assert.deepEqual(bankers.map((m) => m.text.match(/<b>(\w+) banker trixie/)[1]), ['Football', 'NBA']);
+  assert.match(bankers[1].text, /Not yet tested on past NBA results/);
+
+  // Place the NBA banker; Boston and OKC win, Cleveland loses.
+  const id = bankers[1].buttons[0][0].callback_data.split(':')[1];
+  bot.queue = [tap(`place:${id}`)];
+  bot.sent = [];
+  await runOnce({ cfg, store, bot, now: new Date('2026-10-16T08:05:00Z'), fixture: file });
+  assert.ok(!bot.sent.some((m) => /<b>\w+ banker trixie/.test(m.text)), 'one per sport per week');
+  const d = store.openDoubles().find((x) => x.pick_id === id);
+  bot.queue = [say(`/leg D${d.id} 1 won`), say(`/leg D${d.id} 2 won`), say(`/leg D${d.id} 3 lost`), say('/report')];
+  bot.sent = [];
+  await runOnce({ cfg, store, bot, now: new Date('2026-10-16T08:10:00Z'), fixture: file });
+  assert.ok(bot.sent.some((m) => /🏦 NBA bankers: 1 placed, 1 of 1 settled paid out/.test(m.text)));
+
+  // The weekly cap counts all sports together.
+  const capped = openStore(':memory:');
+  const b2 = fakeBot();
+  await runOnce({ cfg: { ...cfg, bankersPerWeek: 1 }, store: capped, bot: b2, now: new Date('2026-10-16T08:00:00Z'), fixture: file });
+  assert.equal(b2.sent.filter((m) => /banker trixie/i.test(m.text)).length, 1);
+  store.close(); capped.close();
 });

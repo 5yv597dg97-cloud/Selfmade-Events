@@ -156,9 +156,18 @@ Up to 2 a week, the bot sends a **trixie**: 3 selections from different matches 
 - **Tracked separately** from your singles win rate; `/report` shows trixies on their own line.
 - Settings: `EDGE_TRIXIES=false` turns them off; `EDGE_TRIXIE_UNIT_STAKE`, `EDGE_TRIXIES_PER_WEEK`, `EDGE_TRIXIE_LEG_MIN_PROB` change the rest.
 
-### Banker trixie
+### Banker trixies
 
-Once a week, from the Friday scan, the bot sends a **banker trixie**: the 3 biggest football favourites starting in the next 3 days, at whichever of your bookmakers prices those three best. £0.50 a line, £2 in all.
+Each week the bot sends a **banker trixie** for each sport: the 3 biggest favourites starting in the next 3 days, at whichever of your bookmakers prices those three best (other bookmakers' prices are listed too). £0.50 a line, £2 each, and no more than 4 a week across all sports.
+
+| Sport | When | Leg rule |
+|---|---|---|
+| Football | from the Friday scan | the 3 biggest favourites (backtested) |
+| Tennis, NBA, NFL, NHL, MMA, rugby | first scan of the week with 3 qualifying legs | every leg 70%+ likely (untested) |
+
+Any banker priced more than 6% below fair is skipped. `/report` shows a line per sport (placed, paid out, profit), so you can see which sports earn their place. Settings: `EDGE_BANKER_SPORTS` (e.g. `football,tennis,nba`), `EDGE_BANKERS_PER_WEEK`, `EDGE_BANKER_LEG_MIN_PROB`, `EDGE_BANKER_MIN_VALUE`.
+
+**Football** is the one that was tested:
 
 This is **not a value bet**. It's based on a test over 103 real weeks (10,367 matches, 10 European leagues), with a trixie of the week's 3 biggest favourites every week:
 
@@ -169,7 +178,7 @@ This is **not a value bet**. It's based on a test over 103 real weeks (10,367 ma
 | Longest run with nothing back | 1 week | 1 week |
 | Profit on £206 staked | −£7.57 | +£0.40 |
 
-So it pays something back almost every week and costs roughly nothing over time: steady entertainment rather than profit. The message shows its value against fair prices so you can see when a weekend's prices are poor. `EDGE_BANKER=false` turns it off. Run the test yourself with the workflow's **trixie-test** mode.
+So it pays something back almost every week and costs roughly nothing over time: steady entertainment rather than profit. **The other sports have not been tested on past results**, which is why their legs must each be 70%+ likely; judge them by their `/report` line. The message shows its value against fair prices so you can see when a weekend's prices are poor. `EDGE_BANKER=false` turns it off. Run the test yourself with the workflow's **trixie-test** mode.
 
 ### Stats model (for information)
 
