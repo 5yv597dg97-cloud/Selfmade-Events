@@ -73,6 +73,9 @@ jobs:
           EDGE_BANKROLL: ${{ vars.EDGE_BANKROLL || '100' }}
           # Bookmakers you can bet with. Add more (comma-separated keys) as a repository variable.
           EDGE_BOOKS: ${{ vars.EDGE_BOOKS || 'paddypower' }}
+          # Banker trixies: £1.25 a line (£5 a trixie), sent if no worse than 8% below fair.
+          EDGE_BANKER_UNIT_STAKE: ${{ vars.EDGE_BANKER_UNIT_STAKE || '1.25' }}
+          EDGE_BANKER_MIN_VALUE: ${{ vars.EDGE_BANKER_MIN_VALUE || '-0.08' }}
           MODE: ${{ inputs.mode || 'scan' }}
           SPORTS: ${{ inputs.sports }}
           HOURS: ${{ inputs.hours }}

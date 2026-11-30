@@ -158,12 +158,12 @@ Up to 2 a week, the bot sends a **trixie**: 3 selections from different matches 
 
 ### Banker trixies
 
-Up to **3 banker trixies a day**, across all sports: three strong favourites from different matches, staked as a trixie at whichever of your bookmakers prices them best (other bookmakers' prices are listed too). £0.50 a line, £2 each, so at most £6 a day and £42 a week.
+Up to **3 banker trixies a day**, across all sports: three strong favourites from different matches, staked as a trixie at whichever of your bookmakers prices them best (other bookmakers' prices are listed too). The live bot stakes **£1.25 a line, £5 each** (so at most £15 a day and £105 a week) and sends bankers priced no worse than **−8%**; both are set in the workflow and can be changed with the `EDGE_BANKER_UNIT_STAKE` and `EDGE_BANKER_MIN_VALUE` repository variables.
 
 | Banker | When | Leg rule |
 |---|---|---|
 | Weekly football | from the Friday scan | the weekend's 3 biggest football favourites (backtested) |
-| Daily, all sports pooled | every scan, until the day's 3 are sent | 3 favourites in the next 24 hours from any sports (e.g. 2 NBA + 1 NHL), each 70%+ likely; value no worse than −6% |
+| Daily, all sports pooled | every scan, until the day's 3 are sent | 3 favourites in the next 24 hours from any sports (e.g. 2 NBA + 1 NHL), each 70%+ likely; value no worse than −8% on the live bot |
 
 - Favourites from every sport are pooled, strongest first, so one banker can mix sports and a busy day can fill all 3.
 - No match is used in two bankers, and the likeliest bankers go first.
