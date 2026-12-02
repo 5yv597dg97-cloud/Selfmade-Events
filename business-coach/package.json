@@ -1,0 +1,18 @@
+{
+  "name": "business-coach",
+  "version": "0.1.0",
+  "description": "Private business coach on Telegram, built on Alex Hormozi's published frameworks",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node src/telegram.js",
+    "chat": "node src/chat.js",
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0"
+  }
+}

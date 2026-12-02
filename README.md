@@ -4,6 +4,8 @@ A booking system where **hosts** post events and **clients** buy tickets.
 
 The [`edge-finder/`](edge-finder/) folder holds a separate, standalone tool for finding value bets at sportsbooks; see its README.
 
+The [`business-coach/`](business-coach/) folder holds a private Telegram business coach built on Alex Hormozi's frameworks; see its README.
+
 ## Features
 
 **Clients**
