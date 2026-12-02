@@ -48,3 +48,30 @@ services:
         value: "1"
       - key: INSTANT_PAYOUT_MIN_FEE_PENCE
         value: "40"
+
+  # Business coach (business-coach/): a private Telegram bot. Runs all the time
+  # so it can answer straight away. See business-coach/README.md.
+  - type: worker
+    name: business-coach
+    runtime: node
+    plan: starter
+    region: frankfurt
+    rootDir: business-coach
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    autoDeploy: true
+    disk:
+      name: coach-data
+      mountPath: /var/data   # conversations and your business description
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: COACH_DATA_DIR
+        value: /var/data
+      - key: ANTHROPIC_API_KEY      # console.anthropic.com > API keys
+        sync: false
+      - key: TELEGRAM_COACH_TOKEN   # from @BotFather: a new bot, not edge-finder's
+        sync: false
+      - key: TELEGRAM_COACH_CHAT_IDS  # your chat ID; the bot tells you it when you message it
+        sync: false
